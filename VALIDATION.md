@@ -1,5 +1,24 @@
 # Version 0.2 validation — official Fabric SQL MCP backend
 
+## Local connection check — 23 December 2026
+
+- Installed locked dependencies on Python 3.14.4; 63 tests pass. The existing Starlette test-client deprecation warning remains.
+- Authenticated to the configured Microsoft SQL MCP using the service principal. Initialization and tool discovery succeeded.
+- The real server advertises `execute_query` with required `workspaceId`, `itemId`, and `query` arguments. Added support while retaining `executeSQL`; conflicting target overrides are rejected.
+- Added parsing for JSON cells in embedded `text/csv` resources, the observed live result format.
+- The nonce-tagged constant SELECT passed and procedure discovery returned allowlisted `dbo.GetMonthlySales`.
+- Verified the installed gateway over a real stdio MCP session: all three tools were discovered, `list_procedures` succeeded, and `describe_procedure` returned `Year`, `Month`, and `City` inputs for `dbo.GetMonthlySales`.
+- No stored procedure was executed. ChatGPT connection remains pending a tunnel or authenticated HTTPS setup. No Azure resources were deployed.
+
+## Docker image check — 23 December 2026
+
+- Built `fabric-lakehouse-mcp:0.2.0` and `fabric-lakehouse-mcp:latest` for `linux/amd64`, suitable for Azure Container Apps.
+- Changed the Dockerfile to build the wheel and export locked requirements on the build host architecture after `uv` crashed under amd64 emulation on Apple Silicon. The target image installs dependencies with hash verification.
+- An isolated container using dummy settings passed startup, `/healthz` HTTP 200, and unauthenticated `/mcp` HTTP 401 with OAuth resource metadata. Confirmed UID 10001 and no bundled `/app/.env`.
+- The image is local only; it has not been pushed to a registry or deployed. This smoke test does not verify a live OAuth provider.
+
+The sections below record earlier migration checks; placeholder-credential statements describe that earlier run.
+
 ## Passed locally
 
 - **59 tests passed on Python 3.12.13**, after installing version 0.2 from its frozen dependency lockfile without editable imports. One upstream Starlette test-client deprecation warning remains.

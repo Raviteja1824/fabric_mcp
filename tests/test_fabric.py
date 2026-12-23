@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import re
 from contextlib import asynccontextmanager
@@ -7,7 +9,7 @@ import httpx
 import pytest
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import CallToolResult, TextContent, Tool
+from mcp.types import CallToolResult, EmbeddedResource, TextContent, TextResourceContents, Tool
 
 from fabric_lakehouse_mcp.fabric import FABRIC_SCOPE, FabricError, FabricSQLMCP, marked_records, tool_arguments
 from fabric_lakehouse_mcp.sql import ProcedureError
@@ -137,8 +139,7 @@ def test_tool_schema_discovery_and_custom_field(settings):
 def test_required_context_and_sql_override_rejected(settings):
     definition = tool(extra={"workspaceId": {"type": "string"}})
     definition.inputSchema["required"].append("workspaceId")
-    with pytest.raises(FabricError):
-        tool_arguments(definition, "SELECT 1", settings)
+    assert tool_arguments(definition, "SELECT 1", settings)["workspaceId"] == str(settings.fabric_workspace_id)
     settings.fabric_tool_arguments = {"workspaceId": str(settings.fabric_workspace_id)}
     assert tool_arguments(definition, "SELECT 1", settings)["workspaceId"] == str(settings.fabric_workspace_id)
     settings.fabric_tool_arguments["query"] = "DROP TABLE x"
@@ -154,7 +155,20 @@ def test_marker_parser_rejects_plain_echo_and_deduplicates_structured_content():
     assert marked_records(response, "marker") == [record]
 
 
-async def test_real_sdk_http_client_talks_to_mock_official_server(settings, monkeypatch):
+def test_marker_parser_reads_embedded_csv_json_and_requires_matching_marker():
+    record = {"__mcp_marker": "marker", "row_kind": "end", "value": 'quoted "text",\nnext line'}
+    csv_text = io.StringIO()
+    writer = csv.writer(csv_text)
+    writer.writerow(["JSON_F52E2B61-18A1-11d1-B105-00805F49916B"])
+    writer.writerow([json.dumps([record])])
+    response = CallToolResult(content=[EmbeddedResource(type="resource", resource=TextResourceContents(
+        uri="fabric://query-results/test.csv", mimeType="text/csv", text=csv_text.getvalue()))])
+    assert marked_records(response, "marker") == [record]
+    assert marked_records(response, "different-marker") == []
+
+
+@pytest.mark.parametrize("tool_name", ["executeSQL", "execute_query"])
+async def test_real_sdk_http_client_talks_to_mock_official_server(settings, monkeypatch, tool_name):
     """Real initialize/tools-list/tools-call transport, mock identity and remote SQL only."""
     import fabric_lakehouse_mcp.fabric as module
     from urllib.parse import urlparse
@@ -166,9 +180,16 @@ async def test_real_sdk_http_client_talks_to_mock_official_server(settings, monk
                        transport_security=TransportSecuritySettings(allowed_hosts=["api.fabric.microsoft.com"]),
                        streamable_http_path=urlparse(settings.fabric_mcp_url).path)
     remote = Remote()
-    @upstream.tool(name="executeSQL")
-    async def execute_sql(query: str) -> CallToolResult:
-        return await remote.call_tool("executeSQL", {"query": query})
+    if tool_name == "execute_query":
+        @upstream.tool(name=tool_name)
+        async def execute_query(workspaceId: str, itemId: str, query: str) -> CallToolResult:
+            assert workspaceId == str(settings.fabric_workspace_id)
+            assert itemId == str(settings.fabric_sql_item_id)
+            return await remote.call_tool("executeSQL", {"query": query})
+    else:
+        @upstream.tool(name=tool_name)
+        async def execute_sql(query: str) -> CallToolResult:
+            return await remote.call_tool("executeSQL", {"query": query})
     app = upstream.streamable_http_app()
     real_client = httpx.AsyncClient
     def client_factory(**kwargs):
@@ -181,3 +202,11 @@ async def test_real_sdk_http_client_talks_to_mock_official_server(settings, monk
         assert (await backend.execute_procedure("dbo", "Report", {"Year": 2026}))["execution_complete"]
     backend.close()
     assert token_requests == [FABRIC_SCOPE, FABRIC_SCOPE]
+
+
+@pytest.mark.parametrize("target", ["workspaceId", "itemId"])
+def test_tool_target_override_rejected(settings, target):
+    definition = tool(extra={target: {"type": "string"}})
+    settings.fabric_tool_arguments[target] = "different-target"
+    with pytest.raises(FabricError, match="target context"):
+        tool_arguments(definition, "SELECT 1", settings)

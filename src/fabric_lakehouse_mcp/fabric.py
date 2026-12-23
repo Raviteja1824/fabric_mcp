@@ -1,4 +1,6 @@
 """Client of Microsoft's hosted Fabric SQL MCP. No direct database connection."""
+import csv
+import io
 import json
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -16,6 +18,7 @@ from .config import Settings
 from .sql import Parameter, ProcedureError, build_execution, quote_identifier, sql_literal
 
 FABRIC_SCOPE = "https://api.fabric.microsoft.com/.default"
+SQL_TOOL_NAMES = {"executeSQL", "execute_query"}
 
 
 class FabricError(Exception):
@@ -41,6 +44,12 @@ def marked_records(result, marker: str) -> list[dict]:
         if isinstance(value, dict):
             if value.get("__mcp_marker") == marker:
                 return [value]
+            if value.get("mimeType") == "text/csv" and isinstance(value.get("text"), str):
+                try:
+                    return [record for row in csv.reader(io.StringIO(value["text"]), strict=True)
+                            for cell in row for record in collect(cell, depth + 1)]
+                except csv.Error:
+                    return []
             return [record for child in value.values() for record in collect(child, depth + 1)]
         if isinstance(value, list):
             return [record for child in value for record in collect(child, depth + 1)]
@@ -68,6 +77,12 @@ def tool_arguments(tool, sql: str, settings: Settings) -> dict:
     arguments = dict(settings.fabric_tool_arguments)
     if field in arguments:
         raise FabricError("FABRIC_TOOL_ARGUMENTS must not override the SQL argument.")
+    for key, value in (("workspaceId", str(settings.fabric_workspace_id)),
+                       ("itemId", str(settings.fabric_sql_item_id))):
+        if key in props:
+            if field == key or (key in arguments and arguments[key] != value):
+                raise FabricError("SQL tool target context must match the configured workspace and item.")
+            arguments[key] = value
     arguments[field] = sql
     try:
         jsonschema.validate(arguments, schema)
@@ -111,9 +126,9 @@ class FabricSQLMCP:
                                 break
                         else:
                             raise FabricError("Upstream tool discovery exceeded its page limit.")
-                        matches = [tool for tool in tools if tool.name == "executeSQL"]
+                        matches = [tool for tool in tools if tool.name in SQL_TOOL_NAMES]
                         if len(matches) != 1:
-                            raise FabricError("Official SQL MCP did not advertise exactly one executeSQL tool.")
+                            raise FabricError("Official SQL MCP must advertise exactly one supported SQL tool (executeSQL or execute_query).")
                         yield session, matches[0]
         except BaseExceptionGroup as group:
             # anyio wraps transport errors in groups. Preserve only our own safe diagnostics.
@@ -132,7 +147,7 @@ class FabricSQLMCP:
             raise FabricError("Official Fabric MCP authentication/connection failed. Check credentials, tenant settings, item IDs and app-only support. No automatic retry was made.") from None
 
     async def _sql(self, session, tool, sql):
-        result = await session.call_tool("executeSQL", tool_arguments(tool, sql, self.settings),
+        result = await session.call_tool(tool.name, tool_arguments(tool, sql, self.settings),
                                          read_timeout_seconds=timedelta(seconds=self.settings.upstream_timeout_seconds))
         if result.isError:
             raise FabricError("Official executeSQL returned an error. Check SQL permissions and procedure inputs; execution status may be unknown. Upstream details were withheld because they may include parameter values.")

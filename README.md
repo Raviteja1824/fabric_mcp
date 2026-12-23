@@ -14,7 +14,7 @@ Your Lakehouse SQL analytics endpoint
 
 We retain a small gateway because the official server exposes general SQL execution, while this project exposes only `list_procedures`, `describe_procedure`, and `execute_procedure`. Microsoft hosts the upstream SQL MCP; Azure Container Apps hosts only our gateway.
 
-**Live compatibility remains to be verified.** Microsoft's Core MCP documentation explicitly supports service principals, but the SQL MCP article describes signed-in users. An unauthenticated request to the real SQL MCP returned HTTP 401 during this migration. That proves reachability, not service principal support. No authenticated call has been made because `.env` still has placeholders. If SQL MCP rejects app-only access, this gateway cannot override that restriction and will not silently use ODBC or another identity.
+**Live read-only connectivity verified on 23 December 2026.** The configured service principal initialized the official SQL MCP, executed a nonce-tagged constant SELECT, and discovered `dbo.GetMonthlySales`. The live service advertises `execute_query` and returns embedded CSV results; the gateway supports that interface as well as the earlier `executeSQL` interface. Procedure execution and the ChatGPT connection still require verification. Results apply to the configured endpoint and identity.
 
 ## 1. Fill in .env
 
@@ -69,7 +69,7 @@ uv run --frozen --no-editable python scripts/check.py --execute-demo
 
 Create the sample table/procedure first using [the demo guide](examples/lakehouse-demo/README.md). The sample November result should contain Bengaluru 5000.00, Chennai 19000.00, and Hyderabad 17000.00.
 
-The gateway discovers `executeSQL` through the real `tools/list` response on each operation. It accepts a single recognized SQL-text field, validates every call against the discovered JSON schema, and fails closed if the schema is ambiguous. If required, configure the exact field/context shown by `--connect`:
+The gateway discovers exactly one supported SQL tool (`executeSQL` or `execute_query`) through `tools/list` on each operation. It accepts a single recognized SQL-text field, validates every call against the discovered JSON schema, and fails closed if the schema is ambiguous. Advertised `workspaceId` and `itemId` arguments are filled from the configured target and cannot be overridden. If required, configure other fields/context shown by `--connect`:
 
 ```dotenv
 # Examples only; use the actual advertised schema.
@@ -120,7 +120,7 @@ The official `executeSQL` interface takes SQL text, rather than ODBC parameter b
 
 Omitted input parameters are omitted from `EXEC` so SQL defaults apply when defined; explicit null sends SQL NULL. Output parameters can receive initial values, defaulting to NULL if not provided. Common scalar types are supported; table-valued/user-defined types are rejected. Use ISO dates/times, decimal strings for exact values, booleans for bit and base64 strings for binary inputs.
 
-Metadata SQL emits nonce-tagged JSON records and a sentinel. The gateway reads these through JSON/text wrappers and requires the sentinel before treating metadata as complete. Unsupported/truncated metadata prevents procedure execution. This format has been tested against local mock MCP responses; it still needs a live Fabric compatibility check.
+Metadata SQL emits nonce-tagged JSON records and a sentinel. The gateway reads these through JSON/text wrappers and embedded CSV resources, and requires the sentinel before treating metadata as complete. Unsupported/truncated metadata prevents procedure execution. The constant SELECT and procedure listing have passed against the configured live Fabric endpoint.
 
 Procedure results retain the upstream MCP envelope in `upstream_result`. They are not presented as locally fetched ODBC rows. A final nonce-tagged JSON result carries the return code/output parameters. `execution_complete` is true only if that marker is present exactly once. Some upstream tools may omit later result sets; in that case completion stays unconfirmed even if the procedure ran. A nonzero return code is returned as-is. Completion does not establish that upstream row results are untruncated.
 
