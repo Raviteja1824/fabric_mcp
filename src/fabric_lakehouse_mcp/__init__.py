@@ -1,0 +1,2 @@
+"""Fabric Lakehouse procedure MCP."""
+

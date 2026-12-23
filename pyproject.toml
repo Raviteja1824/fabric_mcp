@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fabric-lakehouse-mcp"
+version = "0.2.0"
+description = "Procedure gateway for Microsoft's official Fabric SQL MCP"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "mcp[cli]==1.30.0", "azure-identity>=1.27,<2", "httpx>=0.28,<1", "jsonschema>=4.26,<5",
+  "pydantic-settings>=2.16,<3", "PyJWT[crypto]>=2.15,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9,<10", "pytest-asyncio>=1.5,<2"]
+
+[project.scripts]
+fabric-lakehouse-mcp = "fabric_lakehouse_mcp.server:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+

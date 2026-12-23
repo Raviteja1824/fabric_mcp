@@ -1,0 +1,13 @@
+OrderId,OrderDate,City,Product,Quantity,UnitPrice
+1,2026-11-01,Hyderabad,Keyboard,2,1500.00
+2,2026-11-03,Bengaluru,Mouse,3,500.00
+3,2026-11-05,Chennai,Monitor,1,12000.00
+4,2026-11-07,Hyderabad,Mouse,4,500.00
+5,2026-11-10,Bengaluru,Keyboard,1,1500.00
+6,2026-11-12,Chennai,Headset,2,2000.00
+7,2026-11-15,Hyderabad,Monitor,1,12000.00
+8,2026-11-20,Bengaluru,Headset,1,2000.00
+9,2026-11-25,Chennai,Keyboard,2,1500.00
+10,2026-12-02,Hyderabad,Keyboard,1,1500.00
+11,2026-12-05,Bengaluru,Monitor,2,12000.00
+12,2026-12-10,Chennai,Mouse,5,500.00

@@ -1,0 +1,8 @@
+{
+  "schema": "dbo",
+  "procedure": "GetMonthlySales",
+  "parameters": {
+    "Year": 2026,
+    "Month": 11
+  }
+}

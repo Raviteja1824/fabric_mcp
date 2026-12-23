@@ -1,0 +1,14 @@
+.env
+.env.*
+**/.env
+**/.env.*
+.git
+.venv
+**/__pycache__
+.pytest_cache
+tests
+work
+dist
+build
+deploy-parameters*.json
+

@@ -1,0 +1,8 @@
+# Copy this block into the Codex MCP configuration after filling .env.
+# Replace both absolute paths. Use `command -v uv` to find your uv executable.
+[mcp_servers.fabric_lakehouse]
+command = "/absolute/path/to/uv"
+args = ["run", "--directory", "/absolute/path/to/fabric-lakehouse-mcp", "--frozen", "--no-dev", "--no-editable", "fabric-lakehouse-mcp", "--env-file", "/absolute/path/to/fabric-lakehouse-mcp/.env", "--transport", "stdio"]
+startup_timeout_sec = 60
+tool_timeout_sec = 180
+
